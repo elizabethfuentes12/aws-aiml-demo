@@ -1,56 +1,40 @@
-# AGENTS.md — aws-aiml-demo
+# AGENTS.md
 
-Jupyter notebooks (in Spanish, some in English) that teach AWS AI/ML services and generative AI with Amazon Bedrock: text generation, code generation, summarization, Q&A, entity extraction, prompt engineering, plus Comprehend/Polly/Transcribe/Rekognition/Textract demos.
+Jupyter notebooks (Spanish, some English) teaching AWS AI/ML services and Amazon Bedrock. Python 3 with boto3/botocore >=1.44, langchain >=1.0, langchain-aws >=1.9. No test suite, linter, build or deploy step.
 
-## Structure
-
-```
-README.md                                   # index of all demos (Spanish)
-requirements.txt                            # boto3, langchain-aws, bs4, pillow, matplotlib
-notebooks/
-  amazon-bedrock-demo/
-    00_Prerequisites/bedrock_basics.ipynb              # Converse (Nova 2 Lite), Messages API (Claude Haiku 5.5), SD 3.5 Large, Titan Embeddings G1
-    00_Prerequisites/Getting_started_with_Converse_API.ipynb
-    01_Text_generation/00..04_*.ipynb                  # Nova 2 Lite via Converse; Claude Sonnet 5.5 via InvokeModel; LangChain ChatBedrockConverse
-  prompt-engineering-best-practices/*.ipynb            # Converse with Claude Haiku 5.5 (Spanish)
-  amazon_translate_polly.ipynb, crea_subtitulos.ipynb, detecting-entities-and-sentiment-from-a-document.ipynb, moderador_contenido.ipynb
-play_ground.ipynb / play_ground.py          # scratch
-```
-
-## Run
+## Commands
 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-# AWS credentials with Bedrock model access in us-east-1 (SD 3.5 Large is called in us-west-2)
+pip install jupyter nbconvert    # not in requirements.txt; needed for headless runs
+# Run one notebook headless, from the notebook's own directory:
+jupyter nbconvert --to notebook --execute <nb>.ipynb --ExecutePreprocessor.timeout=600
 ```
-Open the notebooks in JupyterLab or VS Code. Headless check used for the November 2026 update:
-`jupyter nbconvert --to notebook --execute <nb> --ExecutePreprocessor.timeout=600` from the notebook's own directory (01_Text_generation notebooks read `emails/` and write `sales.csv`, which is a runtime artifact and is not committed).
 
-## Models and APIs (verified live, November 2026)
+Needs AWS credentials with Bedrock model access in us-east-1. The SD 3.5 Large call uses `region_name="us-west-2"`.
 
-| Purpose | Model ID | API |
-|---|---|---|
-| Text generation (Titan replacement) | `us.amazon.nova-2-lite-v1:0` | `converse` / `converse_stream` |
-| Fast Claude | `global.anthropic.claude-haiku-5-5` | Converse or InvokeModel (Messages API) |
-| Code generation / summarization | `global.anthropic.claude-sonnet-5-5` | InvokeModel (Messages API) |
-| Image generation | `stability.sd3-5-large-v1:0` | InvokeModel, `region_name="us-west-2"` |
-| Embeddings | `amazon.titan-embed-g1-text-02` | InvokeModel (still Active) |
+## Layout
 
-## Gotchas (all hit during the live run)
+- `notebooks/amazon-bedrock-demo/00_Prerequisites`, `01_Text_generation`: the Bedrock notebooks. The `01_*` notebooks read `emails/`; `01_code_generation_w_bedrock.ipynb` writes `sales.csv`, a runtime artifact that is not committed.
+- `play_ground.ipynb`, `play_ground.py`: empty scratch files. Leave them alone.
 
-- Claude 4.7+ rejects `temperature`, `top_p`, `top_k` (HTTP 400) on both InvokeModel and Converse. Do not add them back.
-- Claude 5.5 has adaptive thinking on by default: responses start with a `thinking` (Invoke) / `reasoningContent` (Converse) block. Never read `content[0]["text"]`; filter blocks with `"text" in block` / `type == "text"`, or `AIMessage.text` in LangChain. Streaming: only `delta.type == "text_delta"` (Invoke) or deltas that contain `text` (Converse).
-- With a small token budget Claude can spend everything on thinking and return no text. Haiku 5.5 accepts `"thinking": {"type": "disabled"}`; Sonnet 5.5 rejects `disabled` and needs `{"type": "between_tools"}`. Nova does not accept a `thinking` field at all, so model-agnostic helpers (Converse notebook) do not send it.
-- Nova 2 Lite must be called through an inference profile (`us.` / `global.` prefix), not the bare model ID.
-- `amazon.titan-tg1-large`, `titan-text-premier`, Claude 3.x, Claude Instant and SDXL return `ResourceNotFoundException: This model version has reached the end of its life`.
+## Gotchas
+
+- Claude 4.7+ rejects `temperature`, `top_p`, `top_k` (HTTP 400) on InvokeModel and Converse. Do not add them.
+- Claude 5.5 has adaptive thinking on by default, so responses start with a `thinking` (Invoke) or `reasoningContent` (Converse) block. Never read `content[0]["text"]`: filter blocks with `"text" in block` / `type == "text"`, or use `AIMessage.text` in LangChain. Streaming: only `delta.type == "text_delta"` (Invoke) or deltas containing `text` (Converse).
+- With a small token budget Claude can spend it all on thinking and return no text. Haiku 5.5 accepts `"thinking": {"type": "disabled"}`; Sonnet 5.5 rejects `disabled` and needs `{"type": "between_tools"}`. Nova rejects any `thinking` field, so model-agnostic helpers must not send it.
+- Nova 2 Lite must be called through an inference profile (`us.amazon.nova-2-lite-v1:0`), not the bare model ID.
+- Models in use: Nova 2 Lite and Claude Haiku/Sonnet 5.5 (`global.anthropic.claude-haiku-5-5`, `global.anthropic.claude-sonnet-5-5`), `stability.sd3-5-large-v1:0`, `amazon.titan-embed-g1-text-02`. Titan Text, Claude 3.x, Claude Instant and SDXL are end of life and return `ResourceNotFoundException`.
+- The Comprehend, Polly, Transcribe and Rekognition notebooks use placeholder buckets (`s3://TU-CUENTA/...`). Keep the placeholders.
 
 ## Conventions
 
-- Keep the EOL/update note at the top of each Bedrock notebook and link official docs for every API shape; do not write request bodies from memory.
-- Commit notebooks with fresh outputs except for `%pip install` cells and the SD 3.5 image cell (kept empty to keep the repo small).
-- Non-Bedrock notebooks (Comprehend, Polly, Transcribe, Rekognition) need user-owned S3 buckets (`s3://TU-CUENTA/...`) and were not changed in this update.
+- Keep the EOL/update note at the top of each Bedrock notebook and link the official docs for every API shape; do not write request bodies from memory.
+- Commit notebooks with fresh outputs, except `%pip install` cells and the SD 3.5 image cell, which stay empty to keep the repo small.
 
-## Recent changes
+## Boundaries
 
-- 2026-11-16: migrated the 9 Bedrock notebooks off EOL models (Titan Text, Claude 3.x, SDXL) to Nova 2 Lite, Claude Haiku/Sonnet 5.5 and SD 3.5 Large; moved Titan calls to the Converse API; `ChatBedrock` → `ChatBedrockConverse`; removed the unused `anthropic` dependency and the stray `FETCH_HEAD` file; all 9 notebooks executed end to end with zero error cells.
+- Always: run a changed notebook end to end with the `nbconvert` command above and confirm no error cells before committing.
+- Ask first: adding dependencies to `requirements.txt`, changing model IDs or regions.
+- Never: commit credentials, account IDs or real bucket names; add sampling parameters back for Claude 4.7+; commit `.venv` or `sales.csv`.
